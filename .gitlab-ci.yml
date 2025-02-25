@@ -130,7 +130,7 @@ process_s3:
     - |
       if [[ $LATEST_OBJECT == ami-* ]]; then
         aws s3 rm s3://$BUCKET_NAME/$LATEST_OBJECT --region $REGION
-        echo "Deleted latest object: $LATEST_OBJECT"
+        echo "Deleted latest object = $LATEST_OBJECT"
       fi
 
     # Remove all old objects except the latest one
@@ -138,7 +138,7 @@ process_s3:
       for ((i=1; i<${#OBJECT_ARRAY[@]}; i++)); do
         OLD_KEY=${OBJECT_ARRAY[i]}
         aws s3 rm s3://$BUCKET_NAME/${OLD_KEY} --region $REGION
-        echo "Deleted old object: ${OLD_KEY}"
+        echo "Deleted old object = ${OLD_KEY}"
       done
 
 deregister_ami:
