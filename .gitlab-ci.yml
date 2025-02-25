@@ -100,8 +100,6 @@ process_s3:
 
 deregister_ami:
   stage: deregister-ami
-  dependencies:
-    - process-s3
   script:
     - source variables.env
     - echo "Deregistering AMI $AMI_ID and deleting associated snapshot..."
