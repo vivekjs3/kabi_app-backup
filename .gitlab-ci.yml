@@ -108,7 +108,7 @@ process_s3:
     - echo "$OBJECTS" > objects.json
 
     # Extract and sort objects by LastModified (newest first)
-    - OBJECT_LIST=$(jq -r 'sort_by(.[1]) | reverse | .[].0' objects.json)
+    - OBJECT_LIST=$(jq -r 'sort_by(.[1]) | reverse | .[][0]' objects.json)
     - OBJECT_ARRAY=($OBJECT_LIST)
 
     # Get the latest object
