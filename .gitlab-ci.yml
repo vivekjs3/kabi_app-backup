@@ -44,7 +44,7 @@ wait_for_ami:
     - echo "Waiting for AMI $AMI_ID to be available..."
     - until [[ $(aws ec2 describe-images --image-ids $AMI_ID --region $REGION --query 'Images[0].State' --output text) == "available" ]]; do
         echo "Waiting for AMI to be available...";
-        sleep 180;
+        sleep 140;
       done
     - echo "AMI $AMI_ID is now available."
   artifacts:
@@ -80,7 +80,7 @@ process_s3:
   stage: process-s3
   script:
     - echo "Waiting for S3 objects to be available..."
-    - sleep 120
+    - sleep 100
     - echo "Fetching S3 object list..."
     - OBJECTS=$(aws s3api list-objects --bucket $BUCKET_NAME --query 'Contents[*].[Key, LastModified]' --output json --region $REGION)
     - echo "$OBJECTS" > objects.json
