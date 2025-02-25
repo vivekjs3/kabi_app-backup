@@ -117,3 +117,4 @@ notifications:
       else
         echo 'Pipeline failed!';
       fi
+      
