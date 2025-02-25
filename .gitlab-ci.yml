@@ -93,10 +93,12 @@ process_s3:
         echo "Deleted latest object: $LATEST_OBJECT";
       fi
     - |
-    - jq -r '.Contents[].Key' objects.json | grep -v "$LATEST_OBJECT" | while read OLD_KEY; do
+    - |
+      jq -r '.Contents[].Key' objects.json | grep -v "$LATEST_OBJECT" | while read OLD_KEY; do
         aws s3 rm s3://$BUCKET_NAME/$OLD_KEY --region $REGION;
         echo "Deleted old object = $OLD_KEY";
       done
+    - |
 
 deregister_ami:
   stage: deregister-ami
@@ -109,12 +111,12 @@ deregister_ami:
     - aws ec2 delete-snapshot --snapshot-id $SNAPSHOT_ID --region $REGION
     - echo "Deleted Snapshot = $SNAPSHOT_ID"
 
-notifications:
-  stage: notifications
-  script:
-    - if [[ "$CI_JOB_STATUS" == "success" ]]; then
-        echo 'Pipeline succeeded!';
-      else
-        echo 'Pipeline failed!';
-      fi
+# notifications:
+#   stage: notifications
+#   script:
+#     - if [[ "$CI_JOB_STATUS" == "success" ]]; then
+#         echo 'Pipeline succeeded!';
+#       else
+#         echo 'Pipeline failed!';
+#       fi
       
