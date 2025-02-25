@@ -1,7 +1,7 @@
 variables:
   AWS_ACCESS_KEY_ID: $AWS_ACCESS_KEY_ID
   AWS_SECRET_ACCESS_KEY: $AWS_SECRET_ACCESS_KEY
-  AWS_DEFAULT_REGION: "ap-southeast-1" 
+  AWS_DEFAULT_REGION: "ap-southeast-1"
   INSTANCE_ID: "i-05b09dc670d0d10e7"
   BUCKET_NAME: "kabi-db-backup"
   REGION: "ap-southeast-1"
@@ -28,14 +28,17 @@ create_ami:
     - AMI_JSON=$(aws ec2 create-image --instance-id $INSTANCE_ID --name 'backup-ami' --no-reboot --region $REGION --output json)
     - echo "$AMI_JSON" > ami.json
     - AMI_ID=$(jq -r '.ImageId' ami.json)
-    - echo "AMI ID = $AMI_ID"
-    - echo "AMI_ID=$AMI_ID" >> variables.env
+    - echo "AMI_ID=$AMI_ID" | tee -a variables.env
   artifacts:
+    paths:
+      - variables.env
     reports:
       dotenv: variables.env
 
 wait_for_ami:
   stage: wait-for-ami
+  dependencies:
+    - create_ami
   script:
     - source variables.env
     - echo "Waiting for AMI $AMI_ID to be available..."
@@ -44,16 +47,25 @@ wait_for_ami:
         sleep 180;
       done
     - echo "AMI $AMI_ID is now available."
+  artifacts:
+    paths:
+      - variables.env
+    reports:
+      dotenv: variables.env
 
 store_ami:
   stage: store-ami
+  dependencies:
+    - wait_for_ami
   script:
     - source variables.env
     - echo "Starting AMI store image task..."
     - STORE_JSON=$(aws ec2 create-store-image-task --image-id $AMI_ID --bucket $BUCKET_NAME --region $REGION --output json)
     - OBJECT_KEY=$(echo "$STORE_JSON" | jq -r '.ObjectKey')
-    - echo "OBJECT_KEY=$OBJECT_KEY" >> variables.env
+    - echo "OBJECT_KEY=$OBJECT_KEY" | tee -a variables.env
   artifacts:
+    paths:
+      - variables.env
     reports:
       dotenv: variables.env
 
@@ -65,6 +77,8 @@ list_s3:
 
 process_s3:
   stage: process-s3
+  dependencies:
+    - store_ami
   script:
     - echo "Waiting for S3 objects to be available..."
     - sleep 120
@@ -88,6 +102,8 @@ process_s3:
 
 deregister_ami:
   stage: deregister-ami
+  dependencies:
+    - process-s3
   script:
     - source variables.env
     - echo "Deregistering AMI $AMI_ID and deleting associated snapshot..."
@@ -95,7 +111,7 @@ deregister_ami:
     - aws ec2 deregister-image --image-id $AMI_ID --region $REGION
     - echo "Deregistered AMI = $AMI_ID"
     - aws ec2 delete-snapshot --snapshot-id $SNAPSHOT_ID --region $REGION
-    - echo "Deleted Snapshot = ${SNAPSHOT_ID}"
+    - echo "Deleted Snapshot = $SNAPSHOT_ID"
 
 notifications:
   stage: notifications
