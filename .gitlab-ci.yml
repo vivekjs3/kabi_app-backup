@@ -77,8 +77,6 @@ list_s3:
 
 process_s3:
   stage: process-s3
-  dependencies:
-    - store_ami
   script:
     - echo "Waiting for S3 objects to be available..."
     - sleep 120
