@@ -12,7 +12,6 @@ before_script:
   - export AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY}
   - export AWS_DEFAULT_REGION=${AWS_DEFAULT_REGION}
 
-
 stages:
   - create-ami
   - wait-for-ami
@@ -21,7 +20,6 @@ stages:
   - process-s3
   - deregister-ami
   - notifications
-
 
 create_ami:
   stage: create-ami
@@ -94,11 +92,10 @@ deregister_ami:
     - source variables.env
     - echo "Deregistering AMI $AMI_ID and deleting associated snapshot..."
     - SNAPSHOT_ID=$(aws ec2 describe-images --image-ids $AMI_ID --region $REGION --query 'Images[0].BlockDeviceMappings[0].Ebs.SnapshotId' --output text)
-    - source variables.env
     - aws ec2 deregister-image --image-id $AMI_ID --region $REGION
     - echo "Deregistered AMI = $AMI_ID"
     - aws ec2 delete-snapshot --snapshot-id $SNAPSHOT_ID --region $REGION
-    - echo 'Deleted Snapshot = ${SNAPSHOT_ID}'
+    - echo "Deleted Snapshot = ${SNAPSHOT_ID}"
 
 notifications:
   stage: notifications
