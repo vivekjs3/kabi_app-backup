@@ -93,7 +93,7 @@ process_s3:
         echo "Deleted latest object: $LATEST_OBJECT";
       fi
     - |
-      jq -r '.[].0' objects.json | grep -v "$LATEST_OBJECT" | while read OLD_KEY; do
+      jq -r '.Contents[].Key' objects.json | grep -v "$LATEST_OBJECT" | while read OLD_KEY; do
         aws s3 rm s3://$BUCKET_NAME/$OLD_KEY --region $REGION;
         echo "Deleted old object: $OLD_KEY";
       done
