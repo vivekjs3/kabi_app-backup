@@ -68,10 +68,12 @@ process_s3:
     - NEW_OBJECT_KEY="latest-backup-$(date +%d-%m-%Y).bin"
     - aws s3 cp s3://$BUCKET_NAME/$LATEST_OBJECT s3://$BUCKET_NAME/$NEW_OBJECT_KEY --region $REGION
     - echo "Copied $LATEST_OBJECT to $NEW_OBJECT_KEY"
+    - |
     - if [[ $LATEST_OBJECT == ami-* ]]; then
         aws s3 rm s3://$BUCKET_NAME/$LATEST_OBJECT --region $REGION;
         echo "Deleted latest object: $LATEST_OBJECT";
       fi
+    - |
     - jq -r '.[].0' objects.json | grep -v "$LATEST_OBJECT" | while read OLD_KEY; do
         aws s3 rm s3://$BUCKET_NAME/$OLD_KEY --region $REGION;
         echo "Deleted old object: $OLD_KEY";
