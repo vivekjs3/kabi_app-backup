@@ -146,5 +146,4 @@ notifications:
         echo 'Pipeline succeeded!';
       else
         echo 'Pipeline failed!';
-      fi
-        
+      fi    
