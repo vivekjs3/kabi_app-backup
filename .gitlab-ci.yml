@@ -18,8 +18,8 @@ stages:
   # - store-ami
   # - list-s3
   - process-s3
-  - deregister-ami
-  - notifications
+  # - deregister-ami
+  # - notifications
 
 # create_ami:
 #   stage: create-ami
@@ -169,23 +169,23 @@ process_s3:
 
     - echo "Cleanup complete!"
 
-deregister_ami:
-  stage: deregister-ami
-  dependencies:
-    - store_ami
-  script:
-    - source variables.env
-    - echo "Deregistering AMI $AMI_ID and deleting associated snapshot..."
-    - SNAPSHOT_ID=$(aws ec2 describe-images --image-ids $AMI_ID --region $REGION --query 'Images[0].BlockDeviceMappings[0].Ebs.SnapshotId' --output text)
-    - aws ec2 deregister-image --image-id $AMI_ID --region $REGION
-    - echo "Deregistered AMI = $AMI_ID"
-    - aws ec2 delete-snapshot --snapshot-id $SNAPSHOT_ID --region $REGION
-    - echo "Deleted Snapshot = $SNAPSHOT_ID"
-  artifacts:
-    paths:
-      - variables.env
-    reports:
-      dotenv: variables.env
+# deregister_ami:
+#   stage: deregister-ami
+#   dependencies:
+#     - store_ami
+#   script:
+#     - source variables.env
+#     - echo "Deregistering AMI $AMI_ID and deleting associated snapshot..."
+#     - SNAPSHOT_ID=$(aws ec2 describe-images --image-ids $AMI_ID --region $REGION --query 'Images[0].BlockDeviceMappings[0].Ebs.SnapshotId' --output text)
+#     - aws ec2 deregister-image --image-id $AMI_ID --region $REGION
+#     - echo "Deregistered AMI = $AMI_ID"
+#     - aws ec2 delete-snapshot --snapshot-id $SNAPSHOT_ID --region $REGION
+#     - echo "Deleted Snapshot = $SNAPSHOT_ID"
+#   artifacts:
+#     paths:
+#       - variables.env
+#     reports:
+#       dotenv: variables.env
 
 
 #  notifications:
