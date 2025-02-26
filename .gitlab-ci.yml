@@ -138,7 +138,7 @@ process_s3:
 
     # Sort objects by LastModified (newest first) and extract the latest object
     - LATEST_OBJECT=$(jq -r 'sort_by(.[1]) | reverse | .[0][0]' objects.json)
-    - echo "Latest Object: $LATEST_OBJECT"
+    - echo "Latest Object= $LATEST_OBJECT"
 
     # Generate a new name for the latest object
     - NEW_OBJECT_KEY="latest-backup-$(date +%d-%m-%Y).bin"
