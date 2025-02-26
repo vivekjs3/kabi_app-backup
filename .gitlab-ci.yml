@@ -13,175 +13,96 @@ before_script:
   - export AWS_DEFAULT_REGION=${AWS_DEFAULT_REGION}
 
 stages:
-  # - create-ami
-  # - wait-for-ami
-  # - store-ami
-  # - list-s3
+  - create-ami
+  - wait-for-ami
+  - store-ami
+  - list-s3
   - process-s3
-  # - deregister-ami
-  # - notifications
+  - deregister-ami
+  - notifications
 
-# create_ami:
-#   stage: create-ami
-#   script:
-#     - echo "Creating AMI from instance $INSTANCE_ID..."
-#     - AMI_JSON=$(aws ec2 create-image --instance-id $INSTANCE_ID --name 'backup-ami' --no-reboot --region $REGION --output json)
-#     - echo "$AMI_JSON" > ami.json
-#     - AMI_ID=$(jq -r '.ImageId' ami.json)
-#     - echo "AMI_ID=$AMI_ID" | tee -a variables.env
-#   artifacts:
-#     paths:
-#       - variables.env
-#     reports:
-#       dotenv: variables.env
+create_ami:
+  stage: create-ami
+  script:
+    - echo "Creating AMI from instance $INSTANCE_ID..."
+    - AMI_JSON=$(aws ec2 create-image --instance-id $INSTANCE_ID --name 'backup-ami' --no-reboot --region $REGION --output json)
+    - echo "$AMI_JSON" > ami.json
+    - AMI_ID=$(jq -r '.ImageId' ami.json)
+    - echo "AMI_ID=$AMI_ID" | tee -a variables.env
+  artifacts:
+    paths:
+      - variables.env
+    reports:
+      dotenv: variables.env
 
-# wait_for_ami:
-#   stage: wait-for-ami
-#   dependencies:
-#     - create_ami
-#   script:
-#     - source variables.env
-#     - echo "Waiting for AMI $AMI_ID to be available..."
-#     - until [[ $(aws ec2 describe-images --image-ids $AMI_ID --region $REGION --query 'Images[0].State' --output text) == "available" ]]; do
-#         echo "Waiting for AMI to be available...";
-#         sleep 120;
-#       done
-#     - echo "AMI $AMI_ID is now available."
-#   artifacts:
-#     paths:
-#       - variables.env
-#     reports:
-#       dotenv: variables.env
+wait_for_ami:
+  stage: wait-for-ami
+  dependencies:
+    - create_ami
+  script:
+    - source variables.env
+    - echo "Waiting for AMI $AMI_ID to be available..."
+    - until [[ $(aws ec2 describe-images --image-ids $AMI_ID --region $REGION --query 'Images[0].State' --output text) == "available" ]]; do
+        echo "Waiting for AMI to be available...";
+        sleep 140;
+      done
+    - echo "AMI $AMI_ID is now available."
+  artifacts:
+    paths:
+      - variables.env
+    reports:
+      dotenv: variables.env
 
-# store_ami:
-#   stage: store-ami
-#   dependencies:
-#     - wait_for_ami
-#   script:
-#     - source variables.env
-#     - echo "Starting AMI store image task..."
-#     - STORE_JSON=$(aws ec2 create-store-image-task --image-id $AMI_ID --bucket $BUCKET_NAME --region $REGION --output json)
-#     - OBJECT_KEY=$(echo "$STORE_JSON" | jq -r '.ObjectKey')
-#     - echo "OBJECT_KEY=$OBJECT_KEY" | tee -a variables.env
-#   artifacts:
-#     paths:
-#       - variables.env
-#     reports:
-#       dotenv: variables.env
+store_ami:
+  stage: store-ami
+  dependencies:
+    - wait_for_ami
+  script:
+    - source variables.env
+    - echo "Starting AMI store image task..."
+    - STORE_JSON=$(aws ec2 create-store-image-task --image-id $AMI_ID --bucket $BUCKET_NAME --region $REGION --output json)
+    - OBJECT_KEY=$(echo "$STORE_JSON" | jq -r '.ObjectKey')
+    - echo "OBJECT_KEY=$OBJECT_KEY" | tee -a variables.env
+  artifacts:
+    paths:
+      - variables.env
+    reports:
+      dotenv: variables.env
 
-# list_s3:
-#   stage: list-s3
-#   script:
-#     - echo "Listing all objects in S3 bucket..."
-#     - aws s3api list-objects --bucket $BUCKET_NAME --query 'Contents[*].[Key, LastModified]' --output json --region $REGION
+list_s3:
+  stage: list-s3
+  script:
+    - echo "Listing all objects in S3 bucket..."
+    - aws s3api list-objects --bucket $BUCKET_NAME --query 'Contents[*].[Key, LastModified]' --output json --region $REGION
 
 
-# process_s3:
-#   stage: process-s3
-#   script:
-#     - echo "Waiting for S3 objects to be available..."
-#     - sleep 90
-#     - echo "Fetching S3 object list..."
-#     - OBJECTS=$(aws s3api list-objects --bucket $BUCKET_NAME --query 'Contents[*].[Key, LastModified]' --output json --region $REGION)
-#     - echo "$OBJECTS" > objects.json
-
-#     # Extract and sort objects by LastModified (newest first)
-#     - OBJECT_LIST=$(jq -r 'sort_by(.[1]) | last | .[0]' objects.json)
-#     - OBJECT_ARRAY=($OBJECT_LIST)
-
-#     # Get the latest object
-#     - LATEST_OBJECT=${OBJECT_ARRAY[0]}
-#     - NEW_OBJECT_KEY="latest-backup-$(date +%d-%m-%Y).bin"
-
-#     # Rename the latest object by copying and deleting the old one
-#     - echo "Renaming $LATEST_OBJECT to $NEW_OBJECT_KEY..."
-#     - aws s3 cp s3://$BUCKET_NAME/$LATEST_OBJECT s3://$BUCKET_NAME/$NEW_OBJECT_KEY --region $REGION
-#     - |
-#       if [[ $? -eq 0 ]]; then
-#         aws s3 rm s3://$BUCKET_NAME/$LATEST_OBJECT --region $REGION
-#         echo "Renamed $LATEST_OBJECT to $NEW_OBJECT_KEY"
-#       else
-#         echo "Failed to copy $LATEST_OBJECT, skipping deletion"
-#       fi
-
-#     # Remove the latest object only if it starts with "ami-"
-#     - |
-#       if [[ $LATEST_OBJECT == ami-* ]]; then
-#         aws s3 rm s3://$BUCKET_NAME/$LATEST_OBJECT --region $REGION
-#         echo "Deleted latest object = $LATEST_OBJECT"
-#       fi
-
-#     # Remove all old objects except the latest one
-#     - |
-#       for ((i=0; i<${#OBJECT_ARRAY[@]}; i++)); do
-#         OLD_KEY=${OBJECT_ARRAY[i]}
-#         aws s3 rm s3://$BUCKET_NAME/${OLD_KEY} --region $REGION
-#         echo "Deleted old object = ${OLD_KEY}"
-#       done
 process_s3:
   stage: process-s3
   script:
-    - echo "Fetching the list of objects from the S3 bucket..."
+    - echo "Waiting for S3 objects to be available..."
+    - sleep 100
+    - echo "Fetching S3 object list..."
     - OBJECTS=$(aws s3api list-objects --bucket $BUCKET_NAME --query 'Contents[*].[Key, LastModified]' --output json --region $REGION)
-
-    # Check if the OBJECTS variable is empty
-    - |
-      if [[ -z "$OBJECTS" ]]; then
-        echo "No objects found in the bucket $BUCKET_NAME."
-        exit 1
-      fi
-
-    # Save the objects to a JSON file
     - echo "$OBJECTS" > objects.json
 
     # Extract and sort objects by LastModified (newest first)
-    - OBJECT_LIST=$(jq -r 'sort_by(.[1]) | reverse | .[] | .[0]' objects.json)
-
-    # Convert the OBJECT_LIST into an array
+    - OBJECT_LIST=$(jq -r 'sort_by(.[1]) | last | .[0]' objects.json)
     - OBJECT_ARRAY=($OBJECT_LIST)
-
-    # Check if the OBJECT_ARRAY is empty
-    - |
-      if [[ ${#OBJECT_ARRAY[@]} -eq 0 ]]; then
-        echo "No valid objects found in the JSON file."
-        exit 1
-      fi
 
     # Get the latest object
     - LATEST_OBJECT=${OBJECT_ARRAY[0]}
-
-    # Check if the LATEST_OBJECT is valid
-    - |
-      if [[ -z "$LATEST_OBJECT" ]]; then
-        echo "Failed to determine the latest object."
-        exit 1
-      fi
-
-    # Generate a new object key
     - NEW_OBJECT_KEY="latest-backup-$(date +%d-%m-%Y).bin"
 
     # Rename the latest object by copying and deleting the old one
     - echo "Renaming $LATEST_OBJECT to $NEW_OBJECT_KEY..."
     - aws s3 cp s3://$BUCKET_NAME/$LATEST_OBJECT s3://$BUCKET_NAME/$NEW_OBJECT_KEY --region $REGION
-
-    # Check if the copy operation was successful
     - |
       if [[ $? -eq 0 ]]; then
         aws s3 rm s3://$BUCKET_NAME/$LATEST_OBJECT --region $REGION
         echo "Renamed $LATEST_OBJECT to $NEW_OBJECT_KEY"
       else
         echo "Failed to copy $LATEST_OBJECT, skipping deletion"
-        exit 1
       fi
-
-    # Delete all old objects except the latest renamed one
-    - |
-      for OBJECT in "${OBJECT_ARRAY[@]}"; do
-        if [[ "$OBJECT" != "$LATEST_OBJECT" ]]; then
-          aws s3 rm s3://$BUCKET_NAME/$OBJECT --region $REGION
-          echo "Deleted old object: $OBJECT"
-        fi
-      done
 
     # Remove the latest object only if it starts with "ami-"
     - |
@@ -189,31 +110,41 @@ process_s3:
         aws s3 rm s3://$BUCKET_NAME/$LATEST_OBJECT --region $REGION
         echo "Deleted latest object = $LATEST_OBJECT"
       fi
-# deregister_ami:
-#   stage: deregister-ami
-#   dependencies:
-#     - store_ami
-#   script:
-#     - source variables.env
-#     - echo "Deregistering AMI $AMI_ID and deleting associated snapshot..."
-#     - SNAPSHOT_ID=$(aws ec2 describe-images --image-ids $AMI_ID --region $REGION --query 'Images[0].BlockDeviceMappings[0].Ebs.SnapshotId' --output text)
-#     - aws ec2 deregister-image --image-id $AMI_ID --region $REGION
-#     - echo "Deregistered AMI = $AMI_ID"
-#     - aws ec2 delete-snapshot --snapshot-id $SNAPSHOT_ID --region $REGION
-#     - echo "Deleted Snapshot = $SNAPSHOT_ID"
-#   artifacts:
-#     paths:
-#       - variables.env
-#     reports:
-#       dotenv: variables.env
+
+    # Remove all old objects except the latest one
+    - |
+      for ((i=1; i<${#OBJECT_ARRAY[@]}; i++)); do
+        OLD_KEY=${OBJECT_ARRAY[i]}
+        aws s3 rm s3://$BUCKET_NAME/${OLD_KEY} --region $REGION
+        echo "Deleted old object = ${OLD_KEY}"
+      done
+
+deregister_ami:
+  stage: deregister-ami
+  dependencies:
+    - store_ami
+  script:
+    - source variables.env
+    - echo "Deregistering AMI $AMI_ID and deleting associated snapshot..."
+    - SNAPSHOT_ID=$(aws ec2 describe-images --image-ids $AMI_ID --region $REGION --query 'Images[0].BlockDeviceMappings[0].Ebs.SnapshotId' --output text)
+    - aws ec2 deregister-image --image-id $AMI_ID --region $REGION
+    - echo "Deregistered AMI = $AMI_ID"
+    - aws ec2 delete-snapshot --snapshot-id $SNAPSHOT_ID --region $REGION
+    - echo "Deleted Snapshot = $SNAPSHOT_ID"
+  artifacts:
+    paths:
+      - variables.env
+    reports:
+      dotenv: variables.env
 
 
-#  notifications:
-#    stage: notifications
-#    script:
-#      - | 
-#       if [[ "$CI_JOB_STATUS" == "success" ]]; then
-#          echo 'Pipeline succeeded!';
-#       else
-#          echo 'Pipeline failed!';
-#       fi    
+  notifications:
+    stage: notifications
+    script:
+      - | 
+        if [[ "$CI_JOB_STATUS" == "success" ]]; then
+          echo 'Pipeline succeeded!';
+        else
+          echo 'Pipeline failed!';
+        fi
+        
