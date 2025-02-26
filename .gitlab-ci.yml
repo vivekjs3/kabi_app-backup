@@ -13,67 +13,67 @@ before_script:
   - export AWS_DEFAULT_REGION=${AWS_DEFAULT_REGION}
 
 stages:
-  - create-ami
-  - wait-for-ami
-  - store-ami
-  - list-s3
+  # - create-ami
+  # - wait-for-ami
+  # - store-ami
+  # - list-s3
   - process-s3
   - deregister-ami
   - notifications
 
-create_ami:
-  stage: create-ami
-  script:
-    - echo "Creating AMI from instance $INSTANCE_ID..."
-    - AMI_JSON=$(aws ec2 create-image --instance-id $INSTANCE_ID --name 'backup-ami' --no-reboot --region $REGION --output json)
-    - echo "$AMI_JSON" > ami.json
-    - AMI_ID=$(jq -r '.ImageId' ami.json)
-    - echo "AMI_ID=$AMI_ID" | tee -a variables.env
-  artifacts:
-    paths:
-      - variables.env
-    reports:
-      dotenv: variables.env
+# create_ami:
+#   stage: create-ami
+#   script:
+#     - echo "Creating AMI from instance $INSTANCE_ID..."
+#     - AMI_JSON=$(aws ec2 create-image --instance-id $INSTANCE_ID --name 'backup-ami' --no-reboot --region $REGION --output json)
+#     - echo "$AMI_JSON" > ami.json
+#     - AMI_ID=$(jq -r '.ImageId' ami.json)
+#     - echo "AMI_ID=$AMI_ID" | tee -a variables.env
+#   artifacts:
+#     paths:
+#       - variables.env
+#     reports:
+#       dotenv: variables.env
 
-wait_for_ami:
-  stage: wait-for-ami
-  dependencies:
-    - create_ami
-  script:
-    - source variables.env
-    - echo "Waiting for AMI $AMI_ID to be available..."
-    - until [[ $(aws ec2 describe-images --image-ids $AMI_ID --region $REGION --query 'Images[0].State' --output text) == "available" ]]; do
-        echo "Waiting for AMI to be available...";
-        sleep 120;
-      done
-    - echo "AMI $AMI_ID is now available."
-  artifacts:
-    paths:
-      - variables.env
-    reports:
-      dotenv: variables.env
+# wait_for_ami:
+#   stage: wait-for-ami
+#   dependencies:
+#     - create_ami
+#   script:
+#     - source variables.env
+#     - echo "Waiting for AMI $AMI_ID to be available..."
+#     - until [[ $(aws ec2 describe-images --image-ids $AMI_ID --region $REGION --query 'Images[0].State' --output text) == "available" ]]; do
+#         echo "Waiting for AMI to be available...";
+#         sleep 120;
+#       done
+#     - echo "AMI $AMI_ID is now available."
+#   artifacts:
+#     paths:
+#       - variables.env
+#     reports:
+#       dotenv: variables.env
 
-store_ami:
-  stage: store-ami
-  dependencies:
-    - wait_for_ami
-  script:
-    - source variables.env
-    - echo "Starting AMI store image task..."
-    - STORE_JSON=$(aws ec2 create-store-image-task --image-id $AMI_ID --bucket $BUCKET_NAME --region $REGION --output json)
-    - OBJECT_KEY=$(echo "$STORE_JSON" | jq -r '.ObjectKey')
-    - echo "OBJECT_KEY=$OBJECT_KEY" | tee -a variables.env
-  artifacts:
-    paths:
-      - variables.env
-    reports:
-      dotenv: variables.env
+# store_ami:
+#   stage: store-ami
+#   dependencies:
+#     - wait_for_ami
+#   script:
+#     - source variables.env
+#     - echo "Starting AMI store image task..."
+#     - STORE_JSON=$(aws ec2 create-store-image-task --image-id $AMI_ID --bucket $BUCKET_NAME --region $REGION --output json)
+#     - OBJECT_KEY=$(echo "$STORE_JSON" | jq -r '.ObjectKey')
+#     - echo "OBJECT_KEY=$OBJECT_KEY" | tee -a variables.env
+#   artifacts:
+#     paths:
+#       - variables.env
+#     reports:
+#       dotenv: variables.env
 
-list_s3:
-  stage: list-s3
-  script:
-    - echo "Listing all objects in S3 bucket..."
-    - aws s3api list-objects --bucket $BUCKET_NAME --query 'Contents[*].[Key, LastModified]' --output json --region $REGION
+# list_s3:
+#   stage: list-s3
+#   script:
+#     - echo "Listing all objects in S3 bucket..."
+#     - aws s3api list-objects --bucket $BUCKET_NAME --query 'Contents[*].[Key, LastModified]' --output json --region $REGION
 
 
 # process_s3:
@@ -156,7 +156,7 @@ process_s3:
 
     # List all objects excluding the latest renamed one
     - echo "Identifying old objects to delete..."
-    - jq -r 'sort_by(.[1]) | reverse | .[].0' objects.json | grep -v "$NEW_OBJECT_KEY" > old_objects.txt
+    - jq -r 'sort_by(.[1]) | last | .[].0' objects.json | grep -v "$NEW_OBJECT_KEY" > old_objects.txt
     - cat old_objects.txt
 
     # Delete all old objects (except the newly renamed one)
