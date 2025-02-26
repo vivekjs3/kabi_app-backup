@@ -112,11 +112,16 @@ process_s3:
       fi
 
     # Remove all old objects except the latest one
+    # - |
+    #   for ((i=0; i<${#OBJECT_ARRAY[@]}; i++)); do
+    #     OLD_KEY=${OBJECT_ARRAY[i]}
+    #     aws s3 rm s3://$BUCKET_NAME/${OLD_KEY} --region $REGION
+    #     echo "Deleted old object = ${OLD_KEY}"
+    #   done
     - |
-      for ((i=0; i<${#OBJECT_ARRAY[@]}; i++)); do
-        OLD_KEY=${OBJECT_ARRAY[i]}
-        aws s3 rm s3://$BUCKET_NAME/${OLD_KEY} --region $REGION
-        echo "Deleted old object = ${OLD_KEY}"
+      for OLD_KEY in "${OBJECT_ARRAY[@]:1}"; do
+        echo "Deleting $OLD_KEY..."
+        aws s3 rm s3://$BUCKET_NAME/$OLD_KEY --region $REGION
       done
 
 deregister_ami:
