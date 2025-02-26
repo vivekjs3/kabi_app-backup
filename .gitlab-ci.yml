@@ -122,14 +122,13 @@ process_s3:
   stage: process-s3
   script:
     - echo "Waiting for S3 objects to be available..."
-    - sleep 90
+    - sleep 10
 
     # Fetch all S3 objects and store in a file
     - echo "Fetching S3 object list..."
     - aws s3api list-objects --bucket $BUCKET_NAME --query 'Contents[*].[Key, LastModified]' --output json --region $REGION > objects.json
 
-    # Extract object keys sorted by LastModified (newest first)
-    - echo "Sorting objects by LastModified..."
+    # Extract latest object (sorted by LastModified, newest first)
     - LATEST_OBJECT=$(jq -r 'sort_by(.[1]) | reverse | .[0][0]' objects.json)
     - echo "Latest object = $LATEST_OBJECT"
 
@@ -154,13 +153,11 @@ process_s3:
         aws s3 rm s3://$BUCKET_NAME/$LATEST_OBJECT --region $REGION
       fi
 
-    # List all objects excluding the latest renamed one
-    - echo "Identifying old objects to delete..."
-    - jq -r 'sort_by(.[1]) | last | .[].0' objects.json | grep -v "$NEW_OBJECT_KEY" > old_objects.txt
+    # List all old objects (excluding latest)
+    - jq -r 'sort_by(.[1]) | reverse | .[1:][].0' objects.json > old_objects.txt
     - cat old_objects.txt
 
-    # Delete all old objects (except the newly renamed one)
-    - echo "Deleting all old objects..."
+    # Delete all old objects (except the renamed one)
     - |
       while IFS= read -r OLD_KEY; do
         echo "Deleting $OLD_KEY..."
@@ -168,6 +165,7 @@ process_s3:
       done < old_objects.txt
 
     - echo "Cleanup complete!"
+
 
 # deregister_ami:
 #   stage: deregister-ami
