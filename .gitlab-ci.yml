@@ -122,52 +122,45 @@ process_s3:
   stage: process-s3
   script:
     - echo "Waiting for S3 objects to be available..."
-    - sleep 10  # Give time for S3 objects to be listed
-
-    # Fetch list of objects with LastModified timestamps
+    - sleep 10
     - echo "Fetching S3 object list..."
-    - OBJECTS_JSON=$(aws s3api list-objects --bucket kabi-db-backup --query 'Contents[*].[Key, LastModified]' --output json --region ap-southeast-1)
-    - echo "$OBJECTS_JSON" > objects.json
+    - OBJECTS=$(aws s3api list-objects --bucket $BUCKET_NAME --query 'Contents[*].[Key, LastModified]' --output json --region $REGION)
+    - echo "$OBJECTS" > objects.json
 
-    # Check if the bucket is empty
+    # Extract and sort objects by LastModified (newest first)
+    - OBJECT_LIST=$(jq -r 'sort_by(.[1]) | reverse | .[] | .[0]' objects.json)
+    - OBJECT_ARRAY=($OBJECT_LIST)
+
+    # Get the latest object
+    - LATEST_OBJECT=${OBJECT_ARRAY[0]}
+    - NEW_OBJECT_KEY="latest-backup-$(date +%d-%m-%Y).bin"
+
+    # Rename the latest object by copying and deleting the old one
+    - echo "Renaming $LATEST_OBJECT to $NEW_OBJECT_KEY..."
+    - aws s3 cp s3://$BUCKET_NAME/$LATEST_OBJECT s3://$BUCKET_NAME/$NEW_OBJECT_KEY --region $REGION
     - |
-      if [ ! -s objects.json ] || [ "$(jq length objects.json)" -eq 0 ]; then
-        echo "No objects found in the S3 bucket."
-        exit 0
+      if [[ $? -eq 0 ]]; then
+        aws s3 rm s3://$BUCKET_NAME/$LATEST_OBJECT --region $REGION
+        echo "Renamed $LATEST_OBJECT to $NEW_OBJECT_KEY"
+      else
+        echo "Failed to copy $LATEST_OBJECT, skipping deletion"
       fi
 
-    # Sort objects by LastModified (newest first) and extract the latest object
-    - LATEST_OBJECT=$(jq -r 'sort_by(.[1]) | reverse | .[0][0]' objects.json)
-    - echo "Latest Object= $LATEST_OBJECT"
+    # Delete all old objects except the latest renamed one
+    - |
+      for OBJECT in "${OBJECT_ARRAY[@]}"; do
+        if [[ "$OBJECT" != "$LATEST_OBJECT" ]]; then
+          aws s3 rm s3://$BUCKET_NAME/$OBJECT --region $REGION
+          echo "Deleted old object: $OBJECT"
+        fi
+      done
 
-    # Generate a new name for the latest object
-    - NEW_OBJECT_KEY="latest-backup-$(date +%d-%m-%Y).bin"
-    - echo "Renaming latest object to $NEW_OBJECT_KEY"
-
-    # Copy the latest object to the new name
-    - aws s3 cp s3://kabi-db-backup/$LATEST_OBJECT s3://kabi-db-backup/$NEW_OBJECT_KEY --region ap-southeast-1
-    - echo "Copied $LATEST_OBJECT to $NEW_OBJECT_KEY"
-
-    # Remove the original latest object if it starts with "ami-"
+    # Remove the latest object only if it starts with "ami-"
     - |
       if [[ $LATEST_OBJECT == ami-* ]]; then
-        echo "Deleting original latest object $LATEST_OBJECT because it starts with 'ami-'"
-        aws s3 rm s3://kabi-db-backup/$LATEST_OBJECT --region ap-southeast-1
+        aws s3 rm s3://$BUCKET_NAME/$LATEST_OBJECT --region $REGION
+        echo "Deleted latest object = $LATEST_OBJECT"
       fi
-
-    # List all objects excluding the latest renamed one
-    - jq -r 'sort_by(.[1]) | reverse | .[1:][].0' objects.json > old_objects.txt
-    - cat old_objects.txt
-
-    # Delete all old objects (except the newly renamed one)
-    - |
-      while IFS= read -r OLD_KEY; do
-        echo "Deleting $OLD_KEY..."
-        aws s3 rm s3://kabi-db-backup/$OLD_KEY --region ap-southeast-1
-      done < old_objects.txt
-
-    - echo "S3 object processing completed."
-
 # deregister_ami:
 #   stage: deregister-ami
 #   dependencies:
