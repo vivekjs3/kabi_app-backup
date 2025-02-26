@@ -160,11 +160,21 @@ process_s3:
       fi
 
     # Remove all old objects except the latest one
+    # - |
+    #   echo "$sortedObjectList" | jq -r '.[1:][] | .[0]' | while read -r oldKey; do
+    #     aws s3 rm "s3://kabi-db-backup/${oldKey}" --region ap-southeast-1
+    #     echo "Deleted old object = ${oldKey}"
+    #   done
     - |
-      echo "$sortedObjectList" | jq -r '.[1:][] | .[0]' | while read -r oldKey; do
-        aws s3 rm "s3://kabi-db-backup/${oldKey}" --region ap-southeast-1
-        echo "Deleted old object = ${oldKey}"
+      echo "$sortedObjectList" | jq -r '.[].0' | while read -r oldKey; do
+        if [[ "$oldKey" != "$newObjectKey" ]]; then
+          aws s3 rm "s3://kabi-db-backup/${oldKey}" --region ap-southeast-1
+          echo "Deleted old object = ${oldKey}"
+        else
+          echo "Skipping latest object = ${newObjectKey}"
+        fi
       done
+
 
     - echo "S3 object processing completed."
 deregister_ami:
