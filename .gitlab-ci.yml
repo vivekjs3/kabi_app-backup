@@ -138,13 +138,13 @@ deregister_ami:
       dotenv: variables.env
 
 
-  notifications:
-    stage: notifications
-    script:
-      - | 
-        if [[ "$CI_JOB_STATUS" == "success" ]]; then
-          echo 'Pipeline succeeded!';
-        else
-          echo 'Pipeline failed!';
-        fi
+notifications:
+  stage: notifications
+  script:
+    - | 
+      if [[ "$CI_JOB_STATUS" == "success" ]]; then
+        echo 'Pipeline succeeded!';
+      else
+        echo 'Pipeline failed!';
+      fi
         
