@@ -121,29 +121,57 @@ stages:
 process_s3:
   stage: process-s3
   script:
-    - echo "Waiting for S3 objects to be available..."
-    - sleep 10
-    - echo "Fetching S3 object list..."
+    - echo "Fetching the list of objects from the S3 bucket..."
     - OBJECTS=$(aws s3api list-objects --bucket $BUCKET_NAME --query 'Contents[*].[Key, LastModified]' --output json --region $REGION)
+
+    # Check if the OBJECTS variable is empty
+    - |
+      if [[ -z "$OBJECTS" ]]; then
+        echo "No objects found in the bucket $BUCKET_NAME."
+        exit 1
+      fi
+
+    # Save the objects to a JSON file
     - echo "$OBJECTS" > objects.json
 
     # Extract and sort objects by LastModified (newest first)
     - OBJECT_LIST=$(jq -r 'sort_by(.[1]) | reverse | .[] | .[0]' objects.json)
+
+    # Convert the OBJECT_LIST into an array
     - OBJECT_ARRAY=($OBJECT_LIST)
+
+    # Check if the OBJECT_ARRAY is empty
+    - |
+      if [[ ${#OBJECT_ARRAY[@]} -eq 0 ]]; then
+        echo "No valid objects found in the JSON file."
+        exit 1
+      fi
 
     # Get the latest object
     - LATEST_OBJECT=${OBJECT_ARRAY[0]}
+
+    # Check if the LATEST_OBJECT is valid
+    - |
+      if [[ -z "$LATEST_OBJECT" ]]; then
+        echo "Failed to determine the latest object."
+        exit 1
+      fi
+
+    # Generate a new object key
     - NEW_OBJECT_KEY="latest-backup-$(date +%d-%m-%Y).bin"
 
     # Rename the latest object by copying and deleting the old one
     - echo "Renaming $LATEST_OBJECT to $NEW_OBJECT_KEY..."
     - aws s3 cp s3://$BUCKET_NAME/$LATEST_OBJECT s3://$BUCKET_NAME/$NEW_OBJECT_KEY --region $REGION
+
+    # Check if the copy operation was successful
     - |
       if [[ $? -eq 0 ]]; then
         aws s3 rm s3://$BUCKET_NAME/$LATEST_OBJECT --region $REGION
         echo "Renamed $LATEST_OBJECT to $NEW_OBJECT_KEY"
       else
         echo "Failed to copy $LATEST_OBJECT, skipping deletion"
+        exit 1
       fi
 
     # Delete all old objects except the latest renamed one
