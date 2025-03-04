@@ -2,7 +2,7 @@ variables:
   AWS_ACCESS_KEY_ID: $AWS_ACCESS_KEY_ID
   AWS_SECRET_ACCESS_KEY: $AWS_SECRET_ACCESS_KEY
   AWS_DEFAULT_REGION: "ap-southeast-1"
-  INSTANCE_ID: "i-05b09dc670d0d10e7"
+  INSTANCE_ID: "i-04d82af463194877e"
   BUCKET_NAME: "kabi-db-backup"
   REGION: "ap-southeast-1"
 
