@@ -145,7 +145,6 @@ deregister_ami:
     reports:
       dotenv: variables.env
 
-
 notifications:
   stage: notifications
   script:
