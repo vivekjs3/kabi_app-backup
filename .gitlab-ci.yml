@@ -126,6 +126,7 @@ list_s3:
 #         fi
 #       done
 #     - echo "S3 object processing completed."
+
 process_s3:
   stage: process-s3
   script:
@@ -160,26 +161,14 @@ process_s3:
       aws s3 cp "s3://$BUCKET_NAME/${latestObject}" "s3://$BUCKET_NAME/${newObjectKey}" --region $REGION
       echo "Copied ${latestObject} to ${newObjectKey}"
 
-    # Keep latest 2 days, delete older backups
+    # Keep only the latest 2 objects, delete the rest
     - |
-      currentDate=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
-      retentionDays=2
-      retentionTimestamp=$(date -u -d "$retentionDays days ago" +"%Y-%m-%dT%H:%M:%SZ")
-
-      echo "$sortedObjectList" | jq -c '.[]' | while read -r obj; do
-        objectKey=$(echo "$obj" | jq -r '.[0]')
-        lastModified=$(echo "$obj" | jq -r '.[1]')
-
-        if [[ "$lastModified" < "$retentionTimestamp" ]]; then
-          aws s3 rm "s3://$BUCKET_NAME/$objectKey" --region $REGION
-          echo "Deleted old object: ${objectKey} (Last Modified: ${lastModified})"
-        else
-          echo "Keeping: ${objectKey} (Last Modified: ${lastModified})"
-        fi
+      echo "$sortedObjectList" | jq -r '.[2:][] | .[0]' | while read -r oldKey; do
+        aws s3 rm "s3://$BUCKET_NAME/${oldKey}" --region $REGION
+        echo "Deleted old object: ${oldKey}"
       done
 
     - echo "S3 object processing completed."
-
 deregister_ami:
   stage: deregister-ami
   dependencies:
