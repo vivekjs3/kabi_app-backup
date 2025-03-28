@@ -11,6 +11,9 @@ default:
     - demo-runner
 
 before_script:
+  - echo $TZ
+  - sudo ln -sf /usr/share/zoneinfo/$TZ /etc/localtime
+  - sudo dpkg-reconfigure -f noninteractive tzdata
   - apt-get update -y && apt-get install -y awscli jq
   - export AWS_ACCESS_KEY_ID=${AWS_ACCESS_KEY_ID}
   - export AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY}
