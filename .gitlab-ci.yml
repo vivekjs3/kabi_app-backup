@@ -2,9 +2,13 @@ variables:
   AWS_ACCESS_KEY_ID: $AWS_ACCESS_KEY_ID
   AWS_SECRET_ACCESS_KEY: $AWS_SECRET_ACCESS_KEY
   AWS_DEFAULT_REGION: "ap-southeast-1"
-  INSTANCE_ID: "i-0503da68218746c62"
+  INSTANCE_ID: "i-0ce35feee38257c8b"
   BUCKET_NAME: "kabi-app-bucket"
   REGION: "ap-southeast-1"
+
+default:
+  tags:
+    - demo-runner
 
 before_script:
   - apt-get update -y && apt-get install -y awscli jq
