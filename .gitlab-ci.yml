@@ -3,7 +3,7 @@ variables:
   AWS_SECRET_ACCESS_KEY: $AWS_SECRET_ACCESS_KEY
   AWS_DEFAULT_REGION: "ap-southeast-1"
   INSTANCE_ID: "i-0ce35feee38257c8b"
-  BUCKET_NAME: "kabi-app-bucket"
+  BUCKET_NAME: "gitlab-runner-demo2"
   REGION: "ap-southeast-1"
 
 default:
