@@ -17,7 +17,7 @@ before_script:
   - ./aws/install
   - apt-get update -y
   - curl -fsSL https://artifacts-cli.infisical.com/setup.deb.sh | bash
-  - apt-get update -y && sudo apt-get install -y infisical  
+  - apt-get update -y && apt-get install -y infisical  
   - export PATH="$HOME/.infisical/bin:$PATH"
 
   # Correct: login with proper method and domain
