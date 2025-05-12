@@ -9,15 +9,15 @@ default:
     - blue-node-runner
 
 before_script:
-  - sudo apt-get update -y
-  - sudo apt-get install -y curl unzip zip jq
-  - sudo curl "https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip" -o "awscliv2.zip"
-  - sudo unzip awscliv2.zip
-  - sudo ./aws/install
-  - sudo apt-get update -y
-  - sudo curl -fsSL https://artifacts-cli.infisical.com/setup.deb.sh | bash
-  - sudo apt-get update -y && sudo apt-get install -y infisical  
-  - sudo export PATH="$HOME/.infisical/bin:$PATH"
+  # - sudo apt-get update -y
+  # - sudo apt-get install -y curl unzip zip jq
+  # - sudo curl "https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip" -o "awscliv2.zip"
+  # - sudo unzip awscliv2.zip
+  # - sudo ./aws/install
+  # - sudo apt-get update -y
+  # - sudo curl -fsSL https://artifacts-cli.infisical.com/setup.deb.sh | bash
+  # - sudo apt-get update -y && sudo apt-get install -y infisical  
+  # - sudo export PATH="$HOME/.infisical/bin:$PATH"
 
   # Correct: login with proper method and domain
   - infisical login --method universal-auth --client-id "$INFISICAL_CLIENT_ID" --client-secret "$INFISICAL_CLIENT_SECRET" --domain https://eu.infisical.com --silent > /dev/null
