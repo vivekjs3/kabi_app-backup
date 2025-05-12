@@ -90,12 +90,12 @@ list_s3:
   script:
     - echo "Listing all objects in S3 bucket..."
     - aws s3api list-objects --bucket $BUCKET_NAME --query 'Contents[*].[Key, LastModified]' --output json --region $REGION
-
+    - echo "$BUCKET_NAME"
 process_s3:
   stage: process-s3
   script:
     - echo "Waiting for S3 objects to be available..."
-    - sleep 120 # Give time for S3 objects to be listed
+    - sleep 320 # Give time for S3 objects to be listed
     - echo "Fetching S3 object list..."
 
     # Get list of objects with LastModified timestamps
