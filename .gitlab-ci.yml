@@ -2,7 +2,7 @@ image: ubuntu:22.04
 variables:
   AWS_DEFAULT_REGION: "ap-southeast-1"
   INSTANCE_ID: "i-0d74de24acf5393d3"
-  BUCKET_NAME: "gitlab-runner-testing-kabi"
+  BUCKET_NAME: "backup-kabiapp-prod"
   REGION: "ap-southeast-1"
 
 default:
