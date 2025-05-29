@@ -10,6 +10,7 @@ default:
     - purple-node-runner
 
 before_script:
+  - apt-get update -y
   - apt-get install -y apt-transport-https ca-certificates curl unzip zip jq
   - sed -i 's|http://archive.ubuntu.com|https://archive.ubuntu.com|g' /etc/apt/sources.list
   - sed -i 's|http://security.ubuntu.com|https://security.ubuntu.com|g' /etc/apt/sources.list
