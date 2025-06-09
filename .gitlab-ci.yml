@@ -7,7 +7,7 @@ variables:
 
 default:
   tags:
-    - purple-node-runner
+    - blue-node-runner
 
 before_script:
   - apt-get update -y
