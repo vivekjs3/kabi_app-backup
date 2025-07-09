@@ -7,7 +7,7 @@ variables:
 
 default:
   tags:
-    - blue-node-runner
+    - purple-proxmox-runner
 
 before_script:
   - apt-get update -y
@@ -180,9 +180,16 @@ deregister_ami:
 notifications:
   stage: notifications
   script:
-    - | 
-      if [[ "$CI_JOB_STATUS" == "success" ]]; then
-        echo 'Pipeline succeeded!';
+    - echo "Backup Pipeline Completed !!!"
+  after_script:
+    - |
+      if [ $CI_JOB_STATUS = "success" ]; then
+        echo "Sending success notification - $CI_JOB_STATUS"
+        curl -sS -X GET "https://monitor.piltismart.com/api/push/M4eVGlekVa?status=down&msg=Flip"
+        curl -sS -X GET "https://monitor.piltismart.com/api/push/M4eVGlekVa?status=up&msg=APP-Backup-Sucessfull"
       else
-        echo 'Pipeline failed!';
-      fi 
+        echo "Sending failure notification - $CI_JOB_STATUS"
+        curl -sS -X GET "https://monitor.piltismart.com/api/push/M4eVGlekVa?status=up&msg=Flip"
+        curl -sS -X GET "https://monitor.piltismart.com/api/push/M4eVGlekVa?status=down&msg=APP-Backup-Failure"
+      fi
+  when: always
