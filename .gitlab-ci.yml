@@ -3,7 +3,8 @@ image: ubuntu:22.04
 variables:
   INSTANCE_ID: "i-0d74de24acf5393d3"
   REGION: "ap-southeast-1"
-
+  AWS_DEFAULT_REGION: "ap-southeast-1"
+  
 default:
   tags:
     - purple-proxmox-runner
@@ -72,6 +73,35 @@ wait_for_ami:
     reports:
       dotenv: variables.env
 
+# deregister_ami:
+#   stage: deregister-ami
+#   dependencies:
+#     - wait_for_ami
+#   script:
+#     - source variables.env
+#     - echo "Fetching all AMIs with prefix 'Kabiapp-backup-ami-'..."
+#     - AMIS=$(aws ec2 describe-images \
+#         --owners self \
+#         --filters "Name=name,Values=Kabiapp-backup-ami-*" "Name=tag:CreatedBy,Values=GitLabBackup" \
+#         --query 'Images[*].[ImageId,CreationDate]' \
+#         --region "$REGION" \
+#         --output json | jq -r '.[] | @tsv' | sort -k2 -r)
+
+#     - echo "$AMIS" | tail -n +3 | while IFS=$'\t' read -r image_id creation_date; do
+#         echo "Deregistering old AMI $image_id created on $creation_date..."
+#         aws ec2 deregister-image --image-id "$image_id" --region "$REGION"
+
+#         echo "Finding and deleting associated snapshots..."
+#         SNAPSHOT_IDS=$(aws ec2 describe-images \
+#             --image-ids "$image_id" \
+#             --region "$REGION" \
+#             --query 'Images[*].BlockDeviceMappings[*].Ebs.SnapshotId' \
+#             --output text)
+#         for snapshot_id in $SNAPSHOT_IDS; do
+#           echo "Deleting snapshot $snapshot_id"
+#           aws ec2 delete-snapshot --snapshot-id "$snapshot_id" --region "$REGION"
+#         done
+#       done
 deregister_ami:
   stage: deregister-ami
   dependencies:
@@ -79,8 +109,7 @@ deregister_ami:
   script:
     - source variables.env
     - echo "Fetching all AMIs with prefix 'Kabiapp-backup-ami-'..."
-    - AMIS=$(aws ec2 describe-images \
-        --owners self \
+    - AMIS=$(aws ec2 describe-images --owners self \
         --filters "Name=name,Values=Kabiapp-backup-ami-*" "Name=tag:CreatedBy,Values=GitLabBackup" \
         --query 'Images[*].[ImageId,CreationDate]' \
         --region "$REGION" \
