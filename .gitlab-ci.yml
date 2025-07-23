@@ -1,195 +1,195 @@
-image: ubuntu:22.04
-variables:
-  AWS_DEFAULT_REGION: "ap-southeast-1"
-  INSTANCE_ID: "i-0d74de24acf5393d3"
-  BUCKET_NAME: "backup-kabiapp-prod"
-  REGION: "ap-southeast-1"
+# image: ubuntu:22.04
+# variables:
+#   AWS_DEFAULT_REGION: "ap-southeast-1"
+#   INSTANCE_ID: "i-0d74de24acf5393d3"
+#   BUCKET_NAME: "backup-kabiapp-prod"
+#   REGION: "ap-southeast-1"
 
-default:
-  tags:
-    - purple-proxmox-runner
+# default:
+#   tags:
+#     - purple-proxmox-runner
 
-before_script:
-  - apt-get update -y
-  - apt-get install -y apt-transport-https ca-certificates curl unzip zip jq
-  - sed -i 's|http://archive.ubuntu.com|https://archive.ubuntu.com|g' /etc/apt/sources.list
-  - sed -i 's|http://security.ubuntu.com|https://security.ubuntu.com|g' /etc/apt/sources.list
-  - apt-get update -y
-  - curl "https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip" -o "awscliv2.zip"
-  - unzip awscliv2.zip
-  - ./aws/install
-  - apt-get update -y
-  - curl -fsSL https://artifacts-cli.infisical.com/setup.deb.sh | bash
-  - apt-get update -y && apt-get install -y infisical  
-  - export PATH="$HOME/.infisical/bin:$PATH"
+# before_script:
+#   - apt-get update -y
+#   - apt-get install -y apt-transport-https ca-certificates curl unzip zip jq
+#   - sed -i 's|http://archive.ubuntu.com|https://archive.ubuntu.com|g' /etc/apt/sources.list
+#   - sed -i 's|http://security.ubuntu.com|https://security.ubuntu.com|g' /etc/apt/sources.list
+#   - apt-get update -y
+#   - curl "https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip" -o "awscliv2.zip"
+#   - unzip awscliv2.zip
+#   - ./aws/install
+#   - apt-get update -y
+#   - curl -fsSL https://artifacts-cli.infisical.com/setup.deb.sh | bash
+#   - apt-get update -y && apt-get install -y infisical  
+#   - export PATH="$HOME/.infisical/bin:$PATH"
 
-  # Correct: login with proper method and domain
-  - infisical login --method universal-auth --client-id "$INFISICAL_CLIENT_ID" --client-secret "$INFISICAL_CLIENT_SECRET" --domain https://eu.infisical.com --silent > /dev/null
-  - infisical export --env "$INFISICAL_ENV_SLUG" --projectId "$INFISICAL_PROJECT_ID" --format dotenv --domain https://eu.infisical.com > infisical.env
-  - export AWS_ACCESS_KEY_ID=$(grep ^AWS_ACCESS_KEY_ID= infisical.env | cut -d"'" -f2)
-  - export AWS_SECRET_ACCESS_KEY=$(grep ^AWS_ACCESS_SECRET_KEY= infisical.env | cut -d"'" -f2)
-  - export AWS_DEFAULT_REGION=${AWS_DEFAULT_REGION}
+#   # Correct: login with proper method and domain
+#   - infisical login --method universal-auth --client-id "$INFISICAL_CLIENT_ID" --client-secret "$INFISICAL_CLIENT_SECRET" --domain https://eu.infisical.com --silent > /dev/null
+#   - infisical export --env "$INFISICAL_ENV_SLUG" --projectId "$INFISICAL_PROJECT_ID" --format dotenv --domain https://eu.infisical.com > infisical.env
+#   - export AWS_ACCESS_KEY_ID=$(grep ^AWS_ACCESS_KEY_ID= infisical.env | cut -d"'" -f2)
+#   - export AWS_SECRET_ACCESS_KEY=$(grep ^AWS_ACCESS_SECRET_KEY= infisical.env | cut -d"'" -f2)
+#   - export AWS_DEFAULT_REGION=${AWS_DEFAULT_REGION}
 
-stages:
-  - create-ami
-  - wait-for-ami
-  - store-ami
-  - list-s3
-  - process-s3
-  - deregister-ami
-  - notifications
-
-
-create_ami:
-  stage: create-ami
-  script:
-    - echo "Creating AMI from instance $INSTANCE_ID..."
-    - AMI_JSON=$(aws ec2 create-image --instance-id $INSTANCE_ID --name 'Kabiapp-backup-ami' --no-reboot --region $REGION --output json)
-    - echo "$AMI_JSON" > ami.json
-    - AMI_ID=$(jq -r '.ImageId' ami.json)
-    - echo "AMI_ID=$AMI_ID" | tee -a variables.env
-  artifacts:
-    paths:
-      - variables.env
-    reports:
-      dotenv: variables.env
-
-wait_for_ami:
-  stage: wait-for-ami
-  dependencies:
-    - create_ami
-  script:
-    - source variables.env
-    - echo "Waiting for AMI $AMI_ID to be available..."
-    - until [[ $(aws ec2 describe-images --image-ids $AMI_ID --region $REGION --query 'Images[0].State' --output text) == "available" ]]; do
-        echo "Waiting for AMI to be available...";
-        sleep 140;
-      done
-    - echo "AMI $AMI_ID is now available."
-  artifacts:
-    paths:
-      - variables.env
-    reports:
-      dotenv: variables.env
-
-store_ami:
-  stage: store-ami
-  dependencies:
-    - wait_for_ami
-  script:
-    - source variables.env
-    - echo "Starting AMI store image task..."
-    - STORE_JSON=$(aws ec2 create-store-image-task --image-id $AMI_ID --bucket $BUCKET_NAME --region $REGION --output json)
-    - OBJECT_KEY=$(echo "$STORE_JSON" | jq -r '.ObjectKey')
-    - echo "OBJECT_KEY=$OBJECT_KEY" | tee -a variables.env
-  artifacts:
-    paths:
-      - variables.env
-    reports:
-      dotenv: variables.env
-
-list_s3:
-  stage: list-s3
-  script:
-    - echo "Listing all objects in S3 bucket..."
-    - aws s3api list-objects --bucket $BUCKET_NAME --query 'Contents[*].[Key, LastModified]' --output json --region $REGION
-    - echo "$BUCKET_NAME"
-process_s3:
-  stage: process-s3
-  script:
-    - echo "Waiting for S3 objects to be available..."
-    - sleep 320 # Give time for S3 objects to be listed
-    - echo "Fetching S3 object list..."
-
-    # Get list of objects with LastModified timestamps
-    - |
-      listObjectsOutput=$(aws s3api list-objects --bucket $BUCKET_NAME --query 'Contents[*].[Key, LastModified]' --output json --region $REGION)
-      echo "$listObjectsOutput" > object_list.json
-
-    - |
-      objectList=$(cat object_list.json)
-      if [ -z "$objectList" ] || [ "$(echo "$objectList" | jq length)" -eq 0 ]; then
-        echo "No objects found in the S3 bucket."
-        exit 0
-      fi
-
-    # Sort objects by LastModified date (latest first)
-    - |
-      sortedObjectList=$(echo "$objectList" | jq 'sort_by(.[1]) | reverse')
-      echo "$sortedObjectList" > sorted_objects.json
-
-    # Get the latest object and rename it
-    - |
-      latestObject=$(echo "$sortedObjectList" | jq -r '.[0][0]')
-      newName="latest-backup-$(date +'%d-%m-%Y-%H-%M-%S').bin"
-      newObjectKey="${newName}"
-
-      # Copy latest object to new name
-      aws s3 cp "s3://$BUCKET_NAME/${latestObject}" "s3://$BUCKET_NAME/${newObjectKey}" --region $REGION
-      echo "Copied ${latestObject} to ${newObjectKey}"
-
-    # Delete latest object if it starts with "ami-"
-    - |
-      if [[ "$latestObject" == ami-* ]]; then
-        aws s3 rm "s3://$BUCKET_NAME/${latestObject}" --region $REGION
-        echo "Deleted latest object: ${latestObject}"
-      fi
-
-    # Refresh object list after renaming and deletion
-    - |
-      updatedList=$(aws s3api list-objects --bucket $BUCKET_NAME --query 'Contents[*].[Key, LastModified]' --output json --region $REGION)
-      sortedUpdatedList=$(echo "$updatedList" | jq 'sort_by(.[1]) | reverse')
-
-    # Keep only the latest 2 objects (including renamed backup), delete the rest
-    - |
-      echo "$sortedUpdatedList" | jq -r '.[3:][] | .[0]' | while read -r oldKey; do
-        if [[ "$oldKey" != "$newObjectKey" ]]; then
-        aws s3 rm "s3://$BUCKET_NAME/${oldKey}" --region $REGION
-        echo "Deleted old object: ${oldKey}"
-        else
-          echo "Skipping latest object = ${newObjectKey}"
-        fi
-      done
-
-    - echo "S3 object processing completed."
-
-deregister_ami:
-  stage: deregister-ami
-  dependencies:
-    - store_ami
-  script:
-    - source variables.env
-    - echo "Deregistering AMI $AMI_ID and deleting associated snapshot..."
-    - |
-      SNAPSHOT_IDS=$(aws ec2 describe-images --image-ids "$AMI_ID" --region "$REGION" --query 'Images[].BlockDeviceMappings[].Ebs.SnapshotId' --output text)
-      echo "Snapshots to delete: $SNAPSHOT_IDS"
-      aws ec2 deregister-image --image-id $AMI_ID --region $REGION
-      echo "Deregistered AMI = $AMI_ID"
-      for SNAP_ID in $SNAPSHOT_IDS; do
-        echo "Deleting snapshot: $SNAP_ID"
-        aws ec2 delete-snapshot --snapshot-id "$SNAP_ID" --region "$REGION"
-      done
-
-  artifacts:
-    paths:
-      - variables.env
-    reports:
-      dotenv: variables.env
+# stages:
+#   - create-ami
+#   - wait-for-ami
+#   - store-ami
+#   - list-s3
+#   - process-s3
+#   - deregister-ami
+#   - notifications
 
 
-notifications:
-  stage: notifications
-  script:
-    - echo "Backup Pipeline Completed !!!"
-  after_script:
-    - |
-      if [ $CI_JOB_STATUS = "success" ]; then
-        echo "Sending success notification - $CI_JOB_STATUS"
-        curl -sS -X GET "https://monitor.piltismart.com/api/push/M4eVGlekVa?status=down&msg=Flip"
-        curl -sS -X GET "https://monitor.piltismart.com/api/push/M4eVGlekVa?status=up&msg=APP-Backup-Sucessfull"
-      else
-        echo "Sending failure notification - $CI_JOB_STATUS"
-        curl -sS -X GET "https://monitor.piltismart.com/api/push/M4eVGlekVa?status=up&msg=Flip"
-        curl -sS -X GET "https://monitor.piltismart.com/api/push/M4eVGlekVa?status=down&msg=APP-Backup-Failure"
-      fi
-  when: always
+# create_ami:
+#   stage: create-ami
+#   script:
+#     - echo "Creating AMI from instance $INSTANCE_ID..."
+#     - AMI_JSON=$(aws ec2 create-image --instance-id $INSTANCE_ID --name 'Kabiapp-backup-ami' --no-reboot --region $REGION --output json)
+#     - echo "$AMI_JSON" > ami.json
+#     - AMI_ID=$(jq -r '.ImageId' ami.json)
+#     - echo "AMI_ID=$AMI_ID" | tee -a variables.env
+#   artifacts:
+#     paths:
+#       - variables.env
+#     reports:
+#       dotenv: variables.env
+
+# wait_for_ami:
+#   stage: wait-for-ami
+#   dependencies:
+#     - create_ami
+#   script:
+#     - source variables.env
+#     - echo "Waiting for AMI $AMI_ID to be available..."
+#     - until [[ $(aws ec2 describe-images --image-ids $AMI_ID --region $REGION --query 'Images[0].State' --output text) == "available" ]]; do
+#         echo "Waiting for AMI to be available...";
+#         sleep 140;
+#       done
+#     - echo "AMI $AMI_ID is now available."
+#   artifacts:
+#     paths:
+#       - variables.env
+#     reports:
+#       dotenv: variables.env
+
+# store_ami:
+#   stage: store-ami
+#   dependencies:
+#     - wait_for_ami
+#   script:
+#     - source variables.env
+#     - echo "Starting AMI store image task..."
+#     - STORE_JSON=$(aws ec2 create-store-image-task --image-id $AMI_ID --bucket $BUCKET_NAME --region $REGION --output json)
+#     - OBJECT_KEY=$(echo "$STORE_JSON" | jq -r '.ObjectKey')
+#     - echo "OBJECT_KEY=$OBJECT_KEY" | tee -a variables.env
+#   artifacts:
+#     paths:
+#       - variables.env
+#     reports:
+#       dotenv: variables.env
+
+# list_s3:
+#   stage: list-s3
+#   script:
+#     - echo "Listing all objects in S3 bucket..."
+#     - aws s3api list-objects --bucket $BUCKET_NAME --query 'Contents[*].[Key, LastModified]' --output json --region $REGION
+#     - echo "$BUCKET_NAME"
+# process_s3:
+#   stage: process-s3
+#   script:
+#     - echo "Waiting for S3 objects to be available..."
+#     - sleep 320 # Give time for S3 objects to be listed
+#     - echo "Fetching S3 object list..."
+
+#     # Get list of objects with LastModified timestamps
+#     - |
+#       listObjectsOutput=$(aws s3api list-objects --bucket $BUCKET_NAME --query 'Contents[*].[Key, LastModified]' --output json --region $REGION)
+#       echo "$listObjectsOutput" > object_list.json
+
+#     - |
+#       objectList=$(cat object_list.json)
+#       if [ -z "$objectList" ] || [ "$(echo "$objectList" | jq length)" -eq 0 ]; then
+#         echo "No objects found in the S3 bucket."
+#         exit 0
+#       fi
+
+#     # Sort objects by LastModified date (latest first)
+#     - |
+#       sortedObjectList=$(echo "$objectList" | jq 'sort_by(.[1]) | reverse')
+#       echo "$sortedObjectList" > sorted_objects.json
+
+#     # Get the latest object and rename it
+#     - |
+#       latestObject=$(echo "$sortedObjectList" | jq -r '.[0][0]')
+#       newName="latest-backup-$(date +'%d-%m-%Y-%H-%M-%S').bin"
+#       newObjectKey="${newName}"
+
+#       # Copy latest object to new name
+#       aws s3 cp "s3://$BUCKET_NAME/${latestObject}" "s3://$BUCKET_NAME/${newObjectKey}" --region $REGION
+#       echo "Copied ${latestObject} to ${newObjectKey}"
+
+#     # Delete latest object if it starts with "ami-"
+#     - |
+#       if [[ "$latestObject" == ami-* ]]; then
+#         aws s3 rm "s3://$BUCKET_NAME/${latestObject}" --region $REGION
+#         echo "Deleted latest object: ${latestObject}"
+#       fi
+
+#     # Refresh object list after renaming and deletion
+#     - |
+#       updatedList=$(aws s3api list-objects --bucket $BUCKET_NAME --query 'Contents[*].[Key, LastModified]' --output json --region $REGION)
+#       sortedUpdatedList=$(echo "$updatedList" | jq 'sort_by(.[1]) | reverse')
+
+#     # Keep only the latest 2 objects (including renamed backup), delete the rest
+#     - |
+#       echo "$sortedUpdatedList" | jq -r '.[3:][] | .[0]' | while read -r oldKey; do
+#         if [[ "$oldKey" != "$newObjectKey" ]]; then
+#         aws s3 rm "s3://$BUCKET_NAME/${oldKey}" --region $REGION
+#         echo "Deleted old object: ${oldKey}"
+#         else
+#           echo "Skipping latest object = ${newObjectKey}"
+#         fi
+#       done
+
+#     - echo "S3 object processing completed."
+
+# deregister_ami:
+#   stage: deregister-ami
+#   dependencies:
+#     - store_ami
+#   script:
+#     - source variables.env
+#     - echo "Deregistering AMI $AMI_ID and deleting associated snapshot..."
+#     - |
+#       SNAPSHOT_IDS=$(aws ec2 describe-images --image-ids "$AMI_ID" --region "$REGION" --query 'Images[].BlockDeviceMappings[].Ebs.SnapshotId' --output text)
+#       echo "Snapshots to delete: $SNAPSHOT_IDS"
+#       aws ec2 deregister-image --image-id $AMI_ID --region $REGION
+#       echo "Deregistered AMI = $AMI_ID"
+#       for SNAP_ID in $SNAPSHOT_IDS; do
+#         echo "Deleting snapshot: $SNAP_ID"
+#         aws ec2 delete-snapshot --snapshot-id "$SNAP_ID" --region "$REGION"
+#       done
+
+#   artifacts:
+#     paths:
+#       - variables.env
+#     reports:
+#       dotenv: variables.env
+
+
+# notifications:
+#   stage: notifications
+#   script:
+#     - echo "Backup Pipeline Completed !!!"
+#   after_script:
+#     - |
+#       if [ $CI_JOB_STATUS = "success" ]; then
+#         echo "Sending success notification - $CI_JOB_STATUS"
+#         curl -sS -X GET "https://monitor.piltismart.com/api/push/M4eVGlekVa?status=down&msg=Flip"
+#         curl -sS -X GET "https://monitor.piltismart.com/api/push/M4eVGlekVa?status=up&msg=APP-Backup-Sucessfull"
+#       else
+#         echo "Sending failure notification - $CI_JOB_STATUS"
+#         curl -sS -X GET "https://monitor.piltismart.com/api/push/M4eVGlekVa?status=up&msg=Flip"
+#         curl -sS -X GET "https://monitor.piltismart.com/api/push/M4eVGlekVa?status=down&msg=APP-Backup-Failure"
+#       fi
+#   when: always
