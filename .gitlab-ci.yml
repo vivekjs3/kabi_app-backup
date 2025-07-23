@@ -117,7 +117,8 @@ deregister_ami:
           aws ec2 deregister-image --image-id "$image_id" --region "$REGION"
 
           echo "Finding and deleting associated snapshots..."
-          SNAPSHOT_IDS=$(aws ec2 describe-images --image-ids "$image_id" --region "$REGION" --query 'Images[*].BlockDeviceMappings[*].Ebs.SnapshotId' --output text)
+          SNAPSHOT_IDS=$(aws ec2 describe-images --image-ids "$image_id" --region "$REGION" --query 'Images[].BlockDeviceMappings[].Ebs.SnapshotId' --output text)
+          echo "Snapshots to delete = $SNAPSHOT_IDS"
           for snapshot_id in $SNAPSHOT_IDS; do
             echo "Deleting snapshot $snapshot_id"
             aws ec2 delete-snapshot --snapshot-id "$snapshot_id" --region "$REGION"
