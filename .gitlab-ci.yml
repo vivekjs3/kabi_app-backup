@@ -168,9 +168,9 @@ deregister_ami:
         --query 'Images[].[ImageId,CreationDate]' \
         --output json | jq -r '.[] | @tsv' | sort -k2 -r)
 
-    # Keep latest 2 AMIs, process the rest
+    # Keep latest 1 AMIs, process the rest
     - |
-      echo "$AMIS" | tail -n +3 | while IFS=$'\t' read -r image_id creation_date; do
+      echo "$AMIS" | tail -n +2 | while IFS=$'\t' read -r image_id creation_date; do
         echo "Processing AMI $image_id (Created= $creation_date)..."
 
         # Get snapshot IDs BEFORE deregistering
