@@ -1,13 +1,13 @@
 image: ubuntu:22.04
 
 variables:
-  INSTANCE_ID: "i-0d74de24acf5393d3"
+  INSTANCE_ID: "i-0833398aa97fe0df9"
   REGION: "ap-southeast-1"
   AWS_DEFAULT_REGION: "ap-southeast-1"
   
 default:
   tags:
-    - purple-proxmox-runner
+    - pilti-gitlab-runner
 
 before_script:
   - apt-get update -y
